@@ -2,7 +2,7 @@ import type React from "react"
 import "@/app/globals.css"
 import { Inter } from "next/font/google"
 
-import { ThemeProvider } from "@/components/theme-provider"
+import { AppWrapper } from "./app-wrapper"
 
 const inter = Inter({ subsets: ["latin"] })
 
@@ -20,9 +20,7 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" suppressHydrationWarning>
       <body className={inter.className}>
-        <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-          {children}
-        </ThemeProvider>
+        <AppWrapper>{children}</AppWrapper>
       </body>
     </html>
   )
