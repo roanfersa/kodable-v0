@@ -1,6 +1,8 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import type React from "react"
+
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import {
   ArrowLeft,
@@ -17,10 +19,27 @@ import {
   Laptop,
   Presentation,
   ChevronRight,
+  Volume2,
+  Volume1,
+  VolumeX,
+  Settings,
+  FileText,
+  Folder,
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
+import { Slider } from "@/components/ui/slider"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu"
 import { Resizable } from "@/components/lesson-player/resizable"
 import { Draggable } from "@/components/lesson-player/draggable"
 import { FileExplorer } from "@/components/lesson-player/file-explorer"
@@ -34,11 +53,17 @@ export default function LessonPage({ params }: { params: { id: string } }) {
   const [isPlaying, setIsPlaying] = useState(false)
   const [currentTime, setCurrentTime] = useState(0)
   const [duration, setDuration] = useState(299) // 4:59 in seconds
+  const [volume, setVolume] = useState(80)
+  const [isMuted, setIsMuted] = useState(false)
+  const [playbackSpeed, setPlaybackSpeed] = useState(1.0)
+  const [showCaptions, setShowCaptions] = useState(true)
+  const [autoAdvance, setAutoAdvance] = useState(true)
   const [showFileExplorer, setShowFileExplorer] = useState(true)
   const [showConsole, setShowConsole] = useState(true)
   const [showBrowser, setShowBrowser] = useState(false)
   const [showSlideViewer, setShowSlideViewer] = useState(true)
   const [isSlideExpanded, setIsSlideExpanded] = useState(false)
+  const progressBarRef = useRef<HTMLDivElement>(null)
 
   // Current file state
   const [currentFile, setCurrentFile] = useState("index.html")
@@ -101,6 +126,32 @@ document.addEventListener("DOMContentLoaded", function() {
     setIsPlaying(false)
   }
 
+  // Handle volume change
+  const handleVolumeChange = (value: number[]) => {
+    setVolume(value[0])
+    if (value[0] === 0) {
+      setIsMuted(true)
+    } else if (isMuted) {
+      setIsMuted(false)
+    }
+  }
+
+  // Toggle mute
+  const toggleMute = () => {
+    setIsMuted(!isMuted)
+  }
+
+  // Handle progress bar click
+  const handleProgressBarClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (progressBarRef.current) {
+      const rect = progressBarRef.current.getBoundingClientRect()
+      const clickPosition = e.clientX - rect.left
+      const percentage = clickPosition / rect.width
+      const newTime = Math.floor(percentage * duration)
+      setCurrentTime(newTime)
+    }
+  }
+
   // Update time when playing
   useEffect(() => {
     let interval: NodeJS.Timeout
@@ -110,15 +161,19 @@ document.addEventListener("DOMContentLoaded", function() {
         setCurrentTime((prev) => {
           if (prev >= duration) {
             setIsPlaying(false)
+            if (autoAdvance) {
+              // Logic to advance to next lesson would go here
+              console.log("Auto advancing to next lesson")
+            }
             return duration
           }
           return prev + 1
         })
-      }, 1000)
+      }, 1000 / playbackSpeed)
     }
 
     return () => clearInterval(interval)
-  }, [isPlaying, duration])
+  }, [isPlaying, duration, playbackSpeed, autoAdvance])
 
   // Handle file content change
   const handleFileChange = (content: string) => {
@@ -133,9 +188,38 @@ document.addEventListener("DOMContentLoaded", function() {
     router.push("/cursos/1")
   }
 
-  // First, let's fix the browser preview by ensuring we properly extract HTML content
+  // Toggle browser preview
   const handleBrowserPreview = () => {
     setShowBrowser(!showBrowser)
+  }
+
+  // Get volume icon based on volume level
+  const getVolumeIcon = () => {
+    if (isMuted || volume === 0) return <VolumeX className="h-4 w-4" />
+    if (volume < 50) return <Volume1 className="h-4 w-4" />
+    return <Volume2 className="h-4 w-4" />
+  }
+
+  // Execute code function
+  const executeCode = () => {
+    // Sempre abre o browser preview se não estiver aberto
+    if (!showBrowser) {
+      setShowBrowser(true)
+    }
+
+    console.log("Executando código...")
+  }
+
+  // Handle create file (for lesson playback, this would be read-only)
+  const handleCreateFile = (fileName: string, folderPath?: string) => {
+    // In lesson playback mode, this might be disabled or show a message
+    console.log(`Would create file: ${fileName} in ${folderPath || "root"}`)
+  }
+
+  // Handle create folder (for lesson playback, this would be read-only)
+  const handleCreateFolder = (folderName: string, parentPath?: string) => {
+    // In lesson playback mode, this might be disabled or show a message
+    console.log(`Would create folder: ${folderName} in ${parentPath || "root"}`)
   }
 
   return (
@@ -160,12 +244,6 @@ document.addEventListener("DOMContentLoaded", function() {
             <span className="mx-1 text-slate-300">{lessonData.module}</span>
             <span className="text-slate-400">/</span>
             <span className="mx-1 text-slate-300">{lessonData.lesson}</span>
-          </div>
-
-          <div className="ml-4 flex items-center gap-1 rounded bg-[#1a1a1a] px-2 py-1 text-xs">
-            <span className="text-[#4ade80]">{formatTime(currentTime)}</span>
-            <span className="text-slate-500">/</span>
-            <span className="text-slate-400">{formatTime(duration)}</span>
           </div>
         </div>
 
@@ -234,6 +312,23 @@ document.addEventListener("DOMContentLoaded", function() {
                 <p>{showSlideViewer ? "Hide" : "Show"} Slides</p>
               </TooltipContent>
             </Tooltip>
+
+            {/* Botão Executar */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8 text-[#4ade80] hover:text-[#4ade80] hover:bg-[#4ade80]/10"
+                  onClick={executeCode}
+                >
+                  <Play className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                <p>Executar Código</p>
+              </TooltipContent>
+            </Tooltip>
           </div>
         </TooltipProvider>
       </header>
@@ -252,12 +347,38 @@ document.addEventListener("DOMContentLoaded", function() {
             <div className="flex h-full flex-col">
               <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2">
                 <h3 className="text-sm font-medium">FILES</h3>
-                <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-400 hover:text-slate-200">
-                  <Plus className="h-4 w-4" />
-                </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="ghost" size="icon" className="h-6 w-6 text-slate-400 hover:text-slate-200">
+                      <Plus className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent className="w-48 bg-[#1a1a1a] border-slate-800 text-slate-200">
+                    <DropdownMenuItem
+                      className="cursor-pointer hover:bg-slate-800"
+                      onClick={() => handleCreateFile("new-file.html")}
+                    >
+                      <FileText className="mr-2 h-4 w-4" />
+                      New File
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      className="cursor-pointer hover:bg-slate-800"
+                      onClick={() => handleCreateFolder("new-folder")}
+                    >
+                      <Folder className="mr-2 h-4 w-4" />
+                      New Folder
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
               <div className="flex-1 overflow-auto p-2">
-                <FileExplorer files={Object.keys(files)} currentFile={currentFile} onSelectFile={setCurrentFile} />
+                <FileExplorer
+                  files={Object.keys(files)}
+                  currentFile={currentFile}
+                  onSelectFile={setCurrentFile}
+                  onCreateFile={handleCreateFile}
+                  onCreateFolder={handleCreateFolder}
+                />
               </div>
             </div>
           </Resizable>
@@ -277,7 +398,9 @@ document.addEventListener("DOMContentLoaded", function() {
                     ? "css"
                     : currentFile.endsWith(".js")
                       ? "javascript"
-                      : "plaintext"
+                      : currentFile.endsWith(".json")
+                        ? "json"
+                        : "plaintext"
               }
               filename={currentFile}
             />
@@ -297,14 +420,14 @@ document.addEventListener("DOMContentLoaded", function() {
           )}
         </div>
 
-        {/* Browser preview */}
+        {/* Browser preview - Draggable and Resizable */}
         {showBrowser && (
-          <Draggable defaultPosition={{ x: 100, y: 100 }}>
+          <Draggable defaultPosition={{ x: window.innerWidth - 450, y: 50 }}>
             <Resizable
               direction="both"
-              defaultSize={{ width: 400, height: 300 }}
+              defaultSize={{ width: 400, height: 500 }}
               minSize={{ width: 320, height: 240 }}
-              maxSize={{ width: 800, height: 600 }}
+              maxSize={{ width: 800, height: 700 }}
               className="absolute z-10 overflow-hidden rounded border border-slate-700 bg-white shadow-lg"
             >
               <div className="flex h-8 items-center justify-between bg-[#1a1a1a] px-2" data-drag-handle>
@@ -323,7 +446,9 @@ document.addEventListener("DOMContentLoaded", function() {
                   <X className="h-3 w-3" />
                 </Button>
               </div>
-              <BrowserPreview html={files["index.html"]} css={files["styles.css"]} js={files["script.js"]} />
+              <div className="flex-1 h-[calc(100%-2rem)]">
+                <BrowserPreview html={files["index.html"]} css={files["styles.css"]} js={files["script.js"]} />
+              </div>
             </Resizable>
           </Draggable>
         )}
@@ -358,7 +483,7 @@ document.addEventListener("DOMContentLoaded", function() {
       </div>
 
       {/* Playback controls */}
-      <div className="flex h-12 items-center justify-between border-t border-slate-800 bg-[#0a0a0a] px-4 w-full">
+      <div className="flex h-14 items-center justify-between border-t border-slate-800 bg-[#0a0a0a] px-4 w-full">
         <div className="flex items-center gap-2">
           <Button
             variant="ghost"
@@ -376,10 +501,20 @@ document.addEventListener("DOMContentLoaded", function() {
           >
             <RotateCcw className="h-4 w-4" />
           </Button>
+
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <span>{formatTime(currentTime)}</span>
+            <span>/</span>
+            <span>{formatTime(duration)}</span>
+          </div>
         </div>
 
         <div className="flex-1 px-4">
-          <div className="relative h-1.5 w-full rounded-full bg-slate-800">
+          <div
+            ref={progressBarRef}
+            className="relative h-1.5 w-full rounded-full bg-slate-800 cursor-pointer"
+            onClick={handleProgressBarClick}
+          >
             <div
               className="absolute h-full rounded-full bg-[#4ade80]"
               style={{ width: `${(currentTime / duration) * 100}%` }}
@@ -387,10 +522,72 @@ document.addEventListener("DOMContentLoaded", function() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span>{formatTime(currentTime)}</span>
-          <span>/</span>
-          <span>{formatTime(duration)}</span>
+        <div className="flex items-center gap-4">
+          {/* Volume control */}
+          <div className="flex items-center gap-2">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 text-slate-400 hover:text-slate-200"
+              onClick={toggleMute}
+            >
+              {getVolumeIcon()}
+            </Button>
+            <div className="w-20">
+              <Slider
+                value={[isMuted ? 0 : volume]}
+                min={0}
+                max={100}
+                step={1}
+                onValueChange={handleVolumeChange}
+                className="h-1.5"
+              />
+            </div>
+          </div>
+
+          {/* Settings dropdown */}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-400 hover:text-slate-200">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-56 bg-[#1a1a1a] border-slate-800 text-slate-200">
+              <DropdownMenuLabel>Configurações</DropdownMenuLabel>
+              <DropdownMenuSeparator className="bg-slate-800" />
+
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="text-xs text-slate-400">Velocidade</DropdownMenuLabel>
+                {[0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0].map((speed) => (
+                  <DropdownMenuItem
+                    key={speed}
+                    className={`${playbackSpeed === speed ? "bg-[#4ade80]/10 text-[#4ade80]" : ""} cursor-pointer hover:bg-slate-800`}
+                    onClick={() => setPlaybackSpeed(speed)}
+                  >
+                    {speed}x {playbackSpeed === speed && "✓"}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
+
+              <DropdownMenuSeparator className="bg-slate-800" />
+
+              <DropdownMenuCheckboxItem
+                checked={showCaptions}
+                onCheckedChange={setShowCaptions}
+                className="cursor-pointer hover:bg-slate-800"
+              >
+                Mostrar legendas
+              </DropdownMenuCheckboxItem>
+
+              <DropdownMenuCheckboxItem
+                checked={autoAdvance}
+                onCheckedChange={setAutoAdvance}
+                className="cursor-pointer hover:bg-slate-800"
+              >
+                Avançar automaticamente
+              </DropdownMenuCheckboxItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </div>

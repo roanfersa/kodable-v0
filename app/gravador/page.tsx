@@ -390,6 +390,12 @@ export default function RecorderPage() {
                 />
               </div>
             </div>
+            <Button className="w-full bg-[#4ade80] text-black hover:bg-[#4ade80]/90" size="lg" asChild>
+              <Link href="/gravador/recording">
+                <Video className="mr-2 h-4 w-4" />
+                Iniciar Gravação
+              </Link>
+            </Button>
             <div className="flex justify-between">
               <Button variant="outline" className="border-slate-700 text-slate-200 hover:bg-slate-800">
                 <Download className="mr-1 h-4 w-4" />

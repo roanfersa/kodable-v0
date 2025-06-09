@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useEffect } from "react"
+import { useEffect, useState } from "react"
 
 interface BrowserPreviewProps {
   html: string
@@ -9,44 +9,61 @@ interface BrowserPreviewProps {
 }
 
 export function BrowserPreview({ html, css, js }: BrowserPreviewProps) {
-  const iframeRef = useRef<HTMLIFrameElement>(null)
+  const [content, setContent] = useState("")
+  const [key, setKey] = useState(0)
 
-  // Update iframe content when props change
+  // Prepare the full HTML content whenever props change
   useEffect(() => {
-    if (iframeRef.current) {
-      const iframe = iframeRef.current
-      const doc = iframe.contentDocument || iframe.contentWindow?.document
-
-      if (doc) {
-        doc.open()
-
-        // Extract body content from HTML if it's a full HTML document
-        let bodyContent = html
-        if (html.includes("<body>")) {
-          const bodyMatch = html.match(/<body>([\s\S]*)<\/body>/i)
-          if (bodyMatch && bodyMatch[1]) {
-            bodyContent = bodyMatch[1]
-          }
-        }
-
-        doc.write(`
-          <!DOCTYPE html>
-          <html>
-            <head>
-              <style>${css || ""}</style>
-            </head>
-            <body>
-              ${bodyContent}
-              <script>${js || ""}</script>
-            </body>
-          </html>
-        `)
-        doc.close()
-      }
-    }
+    // Create a complete HTML document with the provided HTML, CSS, and JS
+    const fullHtml = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1.0">
+          <style>${css || ""}</style>
+        </head>
+        <body>
+          ${extractBodyContent(html)}
+          <script>
+            try {
+              ${js || ""}
+            } catch (error) {
+              console.error('JavaScript Error:', error);
+            }
+          </script>
+        </body>
+      </html>
+    `
+    setContent(fullHtml)
+    // Force re-render by changing key
+    setKey((prev) => prev + 1)
   }, [html, css, js])
 
+  // Helper function to extract body content from HTML
+  function extractBodyContent(htmlContent: string) {
+    // If the HTML includes a body tag, extract its content
+    if (htmlContent.includes("<body>")) {
+      const bodyMatch = htmlContent.match(/<body[^>]*>([\s\S]*)<\/body>/i)
+      if (bodyMatch && bodyMatch[1]) {
+        return bodyMatch[1]
+      }
+    }
+    // If it's a complete HTML document, return as is
+    if (htmlContent.includes("<!DOCTYPE") || htmlContent.includes("<html")) {
+      return htmlContent.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<script[\s\S]*?<\/script>/gi, "")
+    }
+    // Otherwise, return the HTML as body content
+    return htmlContent
+  }
+
   return (
-    <iframe ref={iframeRef} className="h-full w-full border-none bg-white" sandbox="allow-scripts" title="Preview" />
+    <iframe
+      key={key}
+      srcDoc={content}
+      className="h-full w-full border-none bg-white"
+      sandbox="allow-scripts allow-same-origin"
+      title="Preview"
+    />
   )
 }

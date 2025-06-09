@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useRef, useEffect } from "react"
+import { useRef, useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
 
 interface CodeEditorProps {
@@ -16,17 +16,36 @@ interface CodeEditorProps {
 export function CodeEditor({ value, onChange, language, filename, className }: CodeEditorProps) {
   const editorRef = useRef<HTMLTextAreaElement>(null)
   const lineNumbersRef = useRef<HTMLDivElement>(null)
+  const [lineCount, setLineCount] = useState(1)
 
   // Update line numbers when value changes
   useEffect(() => {
+    const lines = value.split("\n").length
+    setLineCount(lines)
+
     if (lineNumbersRef.current) {
-      const lineCount = (value.match(/\n/g) || []).length + 1
-      lineNumbersRef.current.innerHTML = Array(lineCount)
+      lineNumbersRef.current.innerHTML = Array(lines)
         .fill(0)
-        .map((_, i) => `<div>${i + 1}</div>`)
+        .map((_, i) => `<div class="px-2 text-right">${i + 1}</div>`)
         .join("")
     }
   }, [value])
+
+  // Sync scroll between textarea and line numbers
+  useEffect(() => {
+    const handleScroll = () => {
+      if (editorRef.current && lineNumbersRef.current) {
+        lineNumbersRef.current.scrollTop = editorRef.current.scrollTop
+      }
+    }
+
+    const editor = editorRef.current
+    editor?.addEventListener("scroll", handleScroll)
+
+    return () => {
+      editor?.removeEventListener("scroll", handleScroll)
+    }
+  }, [])
 
   // Handle tab key in textarea
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -69,15 +88,16 @@ export function CodeEditor({ value, onChange, language, filename, className }: C
       <div className="flex flex-1 w-full overflow-hidden">
         <div
           ref={lineNumbersRef}
-          className="w-12 flex-shrink-0 overflow-hidden border-r border-slate-800 bg-[#0a0a0a] py-2 text-right text-xs text-slate-600"
+          className="w-12 flex-shrink-0 overflow-hidden border-r border-slate-800 bg-[#0a0a0a] py-2 text-xs text-slate-600 select-none"
         />
         <textarea
           ref={editorRef}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          className="flex-1 w-full resize-none bg-[#121212] p-2 font-mono text-sm text-slate-300 outline-none"
+          className="flex-1 w-full resize-none bg-[#121212] p-2 font-mono text-sm text-slate-300 outline-none leading-5"
           spellCheck="false"
+          wrap="off"
         />
       </div>
     </div>

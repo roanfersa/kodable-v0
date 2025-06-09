@@ -5,11 +5,12 @@ import type React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { ArrowLeft, Code, Mail, Lock } from "lucide-react"
+import { ArrowLeft, Code, Mail, Lock, User, GraduationCap } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 import { useAuth } from "@/contexts/auth-context"
 
 export default function LoginPage() {
@@ -17,11 +18,58 @@ export default function LoginPage() {
   const { login } = useAuth()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [error, setError] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    login()
-    router.push("/")
+    setError("")
+    setIsLoading(true)
+
+    // Simula um delay de autenticação
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+
+    const success = login(email, password)
+
+    if (success) {
+      // Determina para onde redirecionar baseado no tipo de usuário
+      const isInstructor = email.includes("instrutor") || email.includes("instructor") || email.includes("professor")
+
+      console.log("Login redirect - isInstructor:", isInstructor, "email:", email)
+
+      if (isInstructor) {
+        router.push("/instructor/dashboard")
+      } else {
+        router.push("/dashboard")
+      }
+    } else {
+      setError("Email e senha são obrigatórios")
+    }
+
+    setIsLoading(false)
+  }
+
+  // Função para login rápido
+  const quickLogin = async (userType: "student" | "instructor") => {
+    const email = userType === "instructor" ? "instrutor@kodable.com" : "aluno@kodable.com"
+    setEmail(email)
+    setPassword("123456")
+
+    // Executa o login automaticamente
+    setIsLoading(true)
+    await new Promise((resolve) => setTimeout(resolve, 500))
+
+    const success = login(email, "123456")
+
+    if (success) {
+      if (userType === "instructor") {
+        router.push("/instructor/dashboard")
+      } else {
+        router.push("/dashboard")
+      }
+    }
+
+    setIsLoading(false)
   }
 
   return (
@@ -38,7 +86,49 @@ export default function LoginPage() {
             <p className="mt-3 text-slate-400">Entre na sua conta para continuar sua jornada de aprendizado.</p>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-10 space-y-6">
+          {/* Botões de login rápido */}
+          <div className="space-y-3">
+            <p className="text-sm text-slate-400 text-center">Login rápido para demonstração:</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isLoading}
+                className="h-12 border-slate-700 text-slate-200 hover:bg-slate-800 flex flex-col gap-1"
+                onClick={() => quickLogin("student")}
+              >
+                <User className="h-4 w-4" />
+                <span className="text-xs">Aluno</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isLoading}
+                className="h-12 border-slate-700 text-slate-200 hover:bg-slate-800 flex flex-col gap-1"
+                onClick={() => quickLogin("instructor")}
+              >
+                <GraduationCap className="h-4 w-4" />
+                <span className="text-xs">Instrutor</span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-slate-800"></div>
+            </div>
+            <div className="relative flex justify-center text-sm">
+              <span className="px-2 bg-[#121212] text-slate-400">ou entre com suas credenciais</span>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-6">
+            {error && (
+              <Alert className="border-red-800 bg-red-900/10">
+                <AlertDescription className="text-red-400">{error}</AlertDescription>
+              </Alert>
+            )}
+
             <div className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-sm font-medium text-slate-300">
@@ -51,12 +141,20 @@ export default function LoginPage() {
                   <Input
                     id="email"
                     type="email"
-                    placeholder="seu@email.com"
+                    placeholder="aluno@kodable.com ou instrutor@kodable.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className="pl-10 h-12 bg-[#1a1a1a] border-slate-800 text-slate-200 placeholder:text-slate-500 focus:border-[#4ade80] focus:ring-[#4ade80] rounded-lg w-full"
                     required
                   />
+                </div>
+                <div className="text-xs text-slate-500 space-y-1">
+                  <p>
+                    • <strong>aluno@kodable.com</strong> - Acesso como estudante
+                  </p>
+                  <p>
+                    • <strong>instrutor@kodable.com</strong> - Acesso como professor
+                  </p>
                 </div>
               </div>
 
@@ -76,21 +174,23 @@ export default function LoginPage() {
                   <Input
                     id="password"
                     type="password"
-                    placeholder="••••••••"
+                    placeholder="Qualquer senha"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="pl-10 h-12 bg-[#1a1a1a] border-slate-800 text-slate-200 placeholder:text-slate-500 focus:border-[#4ade80] focus:ring-[#4ade80] rounded-lg w-full"
                     required
                   />
                 </div>
+                <p className="text-xs text-slate-500">Aceita qualquer senha para demonstração</p>
               </div>
             </div>
 
             <Button
               type="submit"
+              disabled={isLoading}
               className="w-full h-12 bg-[#4ade80] text-black hover:bg-[#4ade80]/90 rounded-lg text-base font-medium"
             >
-              Entrar
+              {isLoading ? "Entrando..." : "Entrar"}
             </Button>
 
             <div className="relative">
