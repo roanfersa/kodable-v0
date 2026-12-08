@@ -1,62 +1,72 @@
 "use client"
 
-import type React from "react"
-import { usePathname } from "next/navigation"
+import { useEffect, type ReactNode } from "react"
+import Link from "next/link"
+import { usePathname, useRouter } from "next/navigation"
+import { Loader2 } from "lucide-react"
 
-import { AppSidebar } from "@/components/sidebar"
-import { InstructorSidebar } from "@/components/instructor-sidebar"
-import { ThemeProvider } from "@/components/theme-provider"
-import { SidebarProvider } from "@/components/ui/sidebar"
+import { AppSidebar } from "@/components/app-sidebar"
+import { Logo } from "@/components/brand/logo"
+import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
+import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { AuthProvider, useAuth } from "@/contexts/auth-context"
 
-// Rotas que não devem mostrar a sidebar
-const routesWithoutSidebar = ["/login", "/registro", "/esqueci-senha", "/aula"]
+/** Telas em tela cheia (sem sidebar): autenticação, player e estúdio de gravação. */
+const FULLSCREEN_PREFIXES = ["/login", "/registro", "/aula/", "/gravador/"]
+/** Telas que exigem uma conta de instrutor. */
+const INSTRUCTOR_PREFIXES = ["/instructor", "/gravador"]
 
-export function AppWrapper({ children }: { children: React.ReactNode }) {
+function matches(pathname: string, prefixes: string[]) {
+  return prefixes.some((prefix) => pathname === prefix.replace(/\/$/, "") || pathname.startsWith(prefix))
+}
+
+export function AppWrapper({ children }: { children: ReactNode }) {
   return (
-    <ThemeProvider attribute="class" defaultTheme="dark" enableSystem disableTransitionOnChange>
-      <AuthProvider>
-        <SidebarProvider>
-          <LayoutContent>{children}</LayoutContent>
-        </SidebarProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <AuthProvider>
+      <TooltipProvider delayDuration={300}>
+        <Layout>{children}</Layout>
+        <Toaster position="bottom-center" />
+      </TooltipProvider>
+    </AuthProvider>
   )
 }
 
-// Componente cliente para verificar o pathname e tipo de usuário
-function LayoutContent({ children }: { children: React.ReactNode }) {
+function Layout({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  const { userType, isLoggedIn } = useAuth()
-  const showSidebar = !routesWithoutSidebar.some((route) => pathname === route || pathname.startsWith(`${route}/`))
+  const router = useRouter()
+  const { ready, user } = useAuth()
+  const needsInstructor = matches(pathname, INSTRUCTOR_PREFIXES)
+  const allowed = !needsInstructor || user?.role === "instructor"
 
-  // Debug: log para verificar o userType
-  console.log("LayoutContent - userType:", userType, "isLoggedIn:", isLoggedIn, "pathname:", pathname)
+  useEffect(() => {
+    if (ready && !allowed) router.replace(`/login?perfil=instrutor&voltar=${encodeURIComponent(pathname)}`)
+  }, [ready, allowed, pathname, router])
 
-  if (!showSidebar) {
-    return <main className="flex min-h-screen w-full bg-[#121212]">{children}</main>
-  }
-
-  // Se não estiver logado, usa o sidebar padrão
-  if (!isLoggedIn) {
+  if (needsInstructor && (!ready || !allowed)) {
     return (
-      <div className="flex min-h-screen w-full bg-[#121212]">
-        <AppSidebar />
-        <main className="flex-1 w-full overflow-auto">{children}</main>
+      <div className="flex h-screen w-full items-center justify-center text-sm text-slate-400">
+        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+        {ready ? "Redirecionando para o login de instrutor…" : "Carregando…"}
       </div>
     )
   }
 
-  // Escolhe o sidebar baseado no tipo de usuário
-  // Verifica se é instrutor de várias formas para garantir
-  const isInstructor = userType === "instructor" || pathname.startsWith("/instructor")
-
-  console.log("LayoutContent - isInstructor:", isInstructor, "userType:", userType)
+  const fullscreen = FULLSCREEN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(prefix))
+  if (fullscreen) return <main className="min-h-screen w-full">{children}</main>
 
   return (
-    <div className="flex min-h-screen w-full bg-[#121212]">
-      {isInstructor ? <InstructorSidebar /> : <AppSidebar />}
-      <main className="flex-1 w-full overflow-auto">{children}</main>
-    </div>
+    <SidebarProvider>
+      <AppSidebar />
+      <div className="flex min-h-screen w-full min-w-0 flex-col">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-slate-800 bg-background/90 px-4 backdrop-blur md:hidden">
+          <SidebarTrigger />
+          <Link href="/">
+            <Logo />
+          </Link>
+        </header>
+        <main className="min-w-0 flex-1">{children}</main>
+      </div>
+    </SidebarProvider>
   )
 }

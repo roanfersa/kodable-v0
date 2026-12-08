@@ -1,236 +1,183 @@
-import Link from "next/link"
-import { ArrowRight, BookOpen, Code, GraduationCap, Terminal } from "lucide-react"
+"use client"
 
+import Link from "next/link"
+import { ArrowRight, BookOpenCheck, CheckCircle2, Flame, PlayCircle, RotateCcw, Zap } from "lucide-react"
+
+import { CourseCard, coursePercent } from "@/components/course-card"
+import { PageHeader } from "@/components/page-header"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Separator } from "@/components/ui/separator"
-import { Header } from "@/components/header"
+import { useAuth } from "@/contexts/auth-context"
+import { useCatalog } from "@/lib/catalog"
+import { formatTime } from "@/lib/recording/engine"
+import { progressActions, useProgress } from "@/lib/storage/progress"
+
+function relativeTime(timestamp: number) {
+  const minutes = Math.round((Date.now() - timestamp) / 60000)
+  if (minutes < 1) return "agora"
+  if (minutes < 60) return `há ${minutes} min`
+  const hours = Math.round(minutes / 60)
+  if (hours < 24) return `há ${hours} h`
+  return `há ${Math.round(hours / 24)} d`
+}
 
 export default function DashboardPage() {
-  // Dados simulados do aluno
-  const student = {
-    name: "João Silva",
-    email: "joao.silva@exemplo.com",
-  }
+  const { user } = useAuth()
+  const catalog = useCatalog()
+  const progress = useProgress()
 
-  // Cursos em andamento
-  const activeCourses = [
-    {
-      id: 1,
-      title: "Desenvolvimento Web Frontend",
-      progress: 45,
-      lastLesson: "HTML semântico",
-    },
-    {
-      id: 3,
-      title: "React Avançado",
-      progress: 20,
-      lastLesson: "Hooks personalizados",
-    },
-  ]
+  const completedCount = Object.keys(progress.completed).length
+  const solvedCount = Object.values(progress.challenges).reduce((sum, ids) => sum + ids.length, 0)
+  const totalChallenges = catalog.lessons.reduce((sum, lesson) => sum + lesson.challenges, 0)
+  const activeDays = new Set(progress.activity.map((item) => new Date(item.at).toDateString())).size
+  const resume = progress.lastLessonId ? catalog.lessons.find((lesson) => lesson.id === progress.lastLessonId) : undefined
+  const nextLesson = catalog.lessons.find((lesson) => !progress.completed[lesson.id])
+  const inProgress = catalog.courses.filter((course) => {
+    const percent = coursePercent(course, progress.completed)
+    return percent < 100 && course.modules.some((module) => module.lessons.some((lesson) => progress.positions[lesson.id] !== undefined))
+  })
 
-  // Atividades recentes
-  const recentActivities = [
-    {
-      id: 1,
-      type: "lesson",
-      title: "Completou a lição: HTML semântico",
-      date: "Hoje, 14:30",
-    },
-    {
-      id: 2,
-      type: "quiz",
-      title: "Completou o quiz: Fundamentos de HTML",
-      date: "Ontem, 18:45",
-    },
-    {
-      id: 3,
-      type: "challenge",
-      title: "Completou o desafio: Criar uma página responsiva",
-      date: "2 dias atrás, 10:15",
-    },
-  ]
-
-  // Cursos recomendados
-  const recommendedCourses = [
-    {
-      id: 2,
-      title: "Backend com Node.js",
-      level: "Intermediário",
-    },
-    {
-      id: 5,
-      title: "Inteligência Artificial com Python",
-      level: "Avançado",
-    },
+  const stats = [
+    { icon: BookOpenCheck, label: "Aulas concluídas", value: `${completedCount}/${catalog.lessons.length}` },
+    { icon: Zap, label: "Desafios resolvidos", value: `${solvedCount}/${totalChallenges}` },
+    { icon: Flame, label: "Dias com atividade", value: String(activeDays) },
   ]
 
   return (
-    <>
-      <Header />
-      <div className="container py-6">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold text-slate-200">Dashboard</h1>
-          <p className="text-slate-400">Acompanhe seu progresso e continue aprendendo</p>
-        </div>
+    <div className="mx-auto max-w-6xl px-4 py-8 md:px-8">
+      <PageHeader
+        title={user ? `Olá, ${user.name.split(" ")[0]}!` : "Seu painel"}
+        description={
+          user
+            ? "Seu progresso fica salvo neste navegador."
+            : "Você está como visitante: o progresso fica salvo neste navegador. Entre para separar por conta."
+        }
+      />
 
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-          <Card className="border-slate-800 bg-[#1a1a1a] text-slate-200">
-            <CardHeader>
-              <CardTitle>Cursos em Andamento</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {activeCourses.map((course) => (
-                  <div key={course.id} className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="font-medium">{course.title}</div>
-                      <span className="text-sm text-[#4ade80]">{course.progress}%</span>
-                    </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                      <div className="h-full bg-[#4ade80]" style={{ width: `${course.progress}%` }}></div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm text-slate-400">Última lição: {course.lastLesson}</span>
-                      <Button variant="link" size="sm" className="h-auto p-0 text-[#4ade80]" asChild>
-                        <Link href={`/aula/${course.id}`}>
-                          Continuar
-                          <ArrowRight className="ml-1 h-3 w-3" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-800 bg-[#1a1a1a] text-slate-200">
-            <CardHeader>
-              <CardTitle>Atividades Recentes</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {recentActivities.map((activity) => (
-                  <div key={activity.id} className="flex items-start gap-2">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#4ade80]/10">
-                      {activity.type === "lesson" && <BookOpen className="h-4 w-4 text-[#4ade80]" />}
-                      {activity.type === "quiz" && <Code className="h-4 w-4 text-[#4ade80]" />}
-                      {activity.type === "challenge" && <GraduationCap className="h-4 w-4 text-[#4ade80]" />}
-                    </div>
-                    <div className="space-y-1">
-                      <p className="text-sm font-medium">{activity.title}</p>
-                      <p className="text-xs text-slate-400">{activity.date}</p>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-800 bg-[#1a1a1a] text-slate-200">
-            <CardHeader>
-              <CardTitle>Cursos Recomendados</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {recommendedCourses.map((course) => (
-                  <div key={course.id} className="flex items-center gap-4">
-                    <div className="inline-flex h-10 w-10 items-center justify-center rounded-md bg-[#4ade80]/10 text-[#4ade80]">
-                      <Terminal className="h-5 w-5" />
-                    </div>
-                    <div className="flex-1 space-y-1">
-                      <div className="font-medium">{course.title}</div>
-                      <div className="flex items-center">
-                        <span className="text-xs text-slate-400">{course.level}</span>
+      <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        <div className="rounded-xl border border-slate-800 bg-card p-6">
+          {resume || nextLesson ? (
+            <>
+              <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
+                {resume && !progress.completed[resume.id] ? "Continue de onde parou" : "Próxima aula sugerida"}
+              </p>
+              {(() => {
+                const lesson = resume && !progress.completed[resume.id] ? resume : (nextLesson ?? resume)!
+                const course = catalog.courses.find((item) => item.id === lesson.courseId)
+                const position = progress.positions[lesson.id] ?? 0
+                return (
+                  <div className="mt-3">
+                    <h2 className="text-xl font-semibold text-slate-100">{lesson.title}</h2>
+                    <p className="text-sm text-slate-400">{course?.title}</p>
+                    {position > 0 && !progress.completed[lesson.id] && (
+                      <div className="mt-4">
+                        <div className="mb-1 flex justify-between text-xs text-slate-400">
+                          <span>Parou em {formatTime(position)}</span>
+                          <span>{formatTime(lesson.duration)}</span>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-800">
+                          <div
+                            className="h-full rounded-full bg-brand"
+                            style={{ width: `${Math.min(100, (position / lesson.duration) * 100)}%` }}
+                          />
+                        </div>
                       </div>
-                    </div>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="border-slate-700 text-slate-200 hover:bg-slate-800"
-                      asChild
-                    >
-                      <Link href={`/cursos/${course.id}`}>Ver</Link>
+                    )}
+                    <Button className="mt-5" asChild>
+                      <Link href={`/aula/${lesson.id}`}>
+                        <PlayCircle className="h-4 w-4" />
+                        {position > 0 ? "Continuar aula" : "Começar aula"}
+                      </Link>
                     </Button>
                   </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
+                )
+              })()}
+            </>
+          ) : (
+            <div>
+              <h2 className="text-xl font-semibold text-slate-100">Você concluiu todas as aulas! 🎉</h2>
+              <p className="mt-2 text-sm text-slate-400">Reveja qualquer aula para praticar de novo.</p>
+            </div>
+          )}
         </div>
 
-        <div className="mt-6 grid gap-6 md:grid-cols-2">
-          <Card className="border-slate-800 bg-[#1a1a1a] text-slate-200">
-            <CardHeader>
-              <CardTitle>Estatísticas de Aprendizado</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="font-medium">Horas de estudo</div>
-                    <span className="font-bold text-[#4ade80]">24h</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div className="h-full bg-[#4ade80]" style={{ width: "80%" }}></div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="font-medium">Lições completadas</div>
-                    <span className="font-bold text-[#4ade80]">18/40</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div className="h-full bg-[#4ade80]" style={{ width: "45%" }}></div>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div className="font-medium">Desafios concluídos</div>
-                    <span className="font-bold text-[#4ade80]">5/12</span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
-                    <div className="h-full bg-[#4ade80]" style={{ width: "42%" }}></div>
-                  </div>
-                </div>
+        <div className="grid grid-cols-3 gap-3 lg:grid-cols-1">
+          {stats.map((stat) => (
+            <div key={stat.label} className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-card p-4 lg:flex-row lg:items-center lg:gap-4">
+              <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand/10 text-brand">
+                <stat.icon className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-xl font-bold text-slate-50">{stat.value}</p>
+                <p className="text-xs text-slate-400">{stat.label}</p>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card className="border-slate-800 bg-[#1a1a1a] text-slate-200">
-            <CardHeader>
-              <CardTitle>Próximos Eventos</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                <div className="rounded-lg border border-slate-800 p-3">
-                  <div className="font-medium">Workshop: Desenvolvimento Frontend Moderno</div>
-                  <div className="mt-1 text-sm text-slate-400">Amanhã, 19:00 - 21:00</div>
-                  <Separator className="my-2 bg-slate-800" />
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-slate-400">Com Rafael Mendes</span>
-                    <Button size="sm" className="bg-[#4ade80] text-black hover:bg-[#4ade80]/90">
-                      Participar
-                    </Button>
-                  </div>
-                </div>
-                <div className="rounded-lg border border-slate-800 p-3">
-                  <div className="font-medium">Q&A: Carreira em Desenvolvimento Web</div>
-                  <div className="mt-1 text-sm text-slate-400">Sexta, 18:00 - 19:30</div>
-                  <Separator className="my-2 bg-slate-800" />
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-slate-400">Com Juliana Santos</span>
-                    <Button size="sm" className="bg-[#4ade80] text-black hover:bg-[#4ade80]/90">
-                      Participar
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
+            </div>
+          ))}
         </div>
       </div>
-    </>
+
+      <div className="mt-10 grid gap-10 lg:grid-cols-[1.4fr_1fr]">
+        <section>
+          <h2 className="mb-4 text-lg font-semibold text-slate-100">Cursos em andamento</h2>
+          {inProgress.length ? (
+            <div className="grid gap-6 sm:grid-cols-2">
+              {inProgress.map((course) => (
+                <CourseCard key={course.id} course={course} percent={coursePercent(course, progress.completed)} />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-800 p-8 text-center">
+              <p className="text-slate-400">Nenhum curso em andamento.</p>
+              <Button variant="outline" className="mt-4" asChild>
+                <Link href="/cursos">
+                  Explorar cursos <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          )}
+        </section>
+
+        <section>
+          <h2 className="mb-4 text-lg font-semibold text-slate-100">Atividade recente</h2>
+          {progress.activity.length ? (
+            <ul className="space-y-1">
+              {progress.activity.slice(0, 8).map((item) => (
+                <li key={`${item.kind}-${item.lessonId}-${item.label}-${item.at}`}>
+                  <Link
+                    href={`/aula/${item.lessonId}`}
+                    className="flex items-center gap-3 rounded-lg px-3 py-2.5 hover:bg-slate-900"
+                  >
+                    {item.kind === "lesson" ? (
+                      <CheckCircle2 className="h-4 w-4 shrink-0 text-brand" />
+                    ) : (
+                      <Zap className="h-4 w-4 shrink-0 fill-yellow-400 text-yellow-400" />
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm text-slate-200">{item.label}</span>
+                      <span className="text-xs text-slate-500">
+                        {item.kind === "lesson" ? "Aula concluída" : "Desafio resolvido"} · {relativeTime(item.at)}
+                      </span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="rounded-xl border border-dashed border-slate-800 p-6 text-center text-sm text-slate-500">
+              Conclua aulas e desafios para vê-los aqui.
+            </p>
+          )}
+          {(completedCount > 0 || solvedCount > 0) && (
+            <button
+              onClick={() => {
+                if (confirm("Apagar todo o progresso salvo neste navegador para esta conta?")) progressActions.reset()
+              }}
+              className="mt-4 flex items-center gap-1.5 text-xs text-slate-500 hover:text-red-400"
+            >
+              <RotateCcw className="h-3 w-3" /> Zerar progresso
+            </button>
+          )}
+        </section>
+      </div>
+    </div>
   )
 }
