@@ -1,123 +1,111 @@
 "use client"
 
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 
-// Definindo o tipo para o usuário
-type UserType = "student" | "instructor"
+import { setProgressOwner } from "@/lib/storage/progress"
+import type { User, UserRole } from "@/lib/types"
 
-type User = {
-  name: string
-  email: string
-  image: string
-  type: UserType
-}
+/**
+ * Autenticação de demonstração. A Kodable não tem backend: contas ficam no
+ * localStorage e nenhuma senha é guardada. Serve para alternar entre a visão
+ * de aluno e de instrutor e separar o progresso de cada conta.
+ */
 
-// Definindo o tipo para o contexto
 type AuthContextType = {
-  isLoggedIn: boolean
+  /** false até lermos a sessão salva (evita piscar a tela de login). */
+  ready: boolean
   user: User | null
-  userType: UserType | null
-  login: (email: string, password: string) => boolean
+  login: (email: string, role?: UserRole) => User
+  register: (user: User) => User
   logout: () => void
 }
 
-// Criando o contexto com um valor padrão
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
-// Hook personalizado para usar o contexto
-export function useAuth() {
-  const context = useContext(AuthContext)
-  if (context === undefined) {
-    throw new Error("useAuth deve ser usado dentro de um AuthProvider")
-  }
-  return context
+const SESSION_KEY = "kodable:session"
+const ACCOUNTS_KEY = "kodable:accounts"
+
+export const DEMO_ACCOUNTS: Record<UserRole, User> = {
+  student: { name: "João Silva", email: "aluno@kodable.dev", role: "student" },
+  instructor: { name: "Rafael Mendes", email: "instrutor@kodable.dev", role: "instructor" },
 }
 
-// Função para determinar o tipo de usuário baseado no email
-function getUserTypeFromEmail(email: string): UserType {
-  if (email.includes("instrutor") || email.includes("instructor") || email.includes("professor")) {
-    return "instructor"
-  }
-  return "student"
-}
-
-// Função para obter dados do usuário baseado no email e tipo
-function getUserData(email: string, userType: UserType): User {
-  if (userType === "instructor") {
-    return {
-      name: "Prof. Rafael Mendes",
-      email: email,
-      image: "/placeholder.svg?height=32&width=32",
-      type: "instructor",
-    }
-  } else {
-    return {
-      name: "João Silva",
-      email: email,
-      image: "/placeholder.svg?height=32&width=32",
-      type: "student",
-    }
+function readAccounts(): Record<string, User> {
+  try {
+    return JSON.parse(localStorage.getItem(ACCOUNTS_KEY) ?? "{}")
+  } catch {
+    return {}
   }
 }
 
-// Provedor do contexto
+function nameFromEmail(email: string) {
+  const local = email.split("@")[0].replace(/[._-]+/g, " ")
+  return local.replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [isLoggedIn, setIsLoggedIn] = useState(false)
   const [user, setUser] = useState<User | null>(null)
-  const [userType, setUserType] = useState<UserType | null>(null)
+  const [ready, setReady] = useState(false)
 
-  // Carregar dados do localStorage na inicialização
   useEffect(() => {
-    const savedUser = localStorage.getItem("kodable_user")
-    const savedUserType = localStorage.getItem("kodable_userType")
-    const savedIsLoggedIn = localStorage.getItem("kodable_isLoggedIn")
-
-    if (savedUser && savedUserType && savedIsLoggedIn === "true") {
-      setUser(JSON.parse(savedUser))
-      setUserType(savedUserType as UserType)
-      setIsLoggedIn(true)
+    let saved: User | null = null
+    try {
+      saved = JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null")
+    } catch {
+      saved = null
     }
+    setProgressOwner(saved?.email ?? null)
+    // Leitura do localStorage só pode acontecer no cliente, depois da hidratação.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUser(saved)
+    setReady(true)
   }, [])
 
-  // Função de login que aceita email e senha
-  const login = (email: string, password: string): boolean => {
-    // Validação simples - aceita qualquer senha não vazia
-    if (!email || !password) {
-      return false
-    }
+  const startSession = useCallback((next: User) => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(next))
+    setProgressOwner(next.email)
+    setUser(next)
+    return next
+  }, [])
 
-    // Determina o tipo de usuário baseado no email
-    const detectedUserType = getUserTypeFromEmail(email)
+  const register = useCallback(
+    (account: User) => {
+      const accounts = readAccounts()
+      accounts[account.email.toLowerCase()] = account
+      localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts))
+      return startSession(account)
+    },
+    [startSession],
+  )
 
-    // Obtém os dados do usuário
-    const userData = getUserData(email, detectedUserType)
+  const login = useCallback(
+    (email: string, role?: UserRole) => {
+      const normalized = email.trim().toLowerCase()
+      const demo = Object.values(DEMO_ACCOUNTS).find((account) => account.email === normalized)
+      const existing = demo ?? readAccounts()[normalized]
+      const account: User = existing ?? {
+        name: nameFromEmail(normalized),
+        email: normalized,
+        role: role ?? (/(instrutor|instructor|professor)/.test(normalized) ? "instructor" : "student"),
+      }
+      return startSession(account)
+    },
+    [startSession],
+  )
 
-    // Atualiza o estado
-    setIsLoggedIn(true)
-    setUserType(detectedUserType)
-    setUser(userData)
-
-    // Salva no localStorage para persistir entre reloads
-    localStorage.setItem("kodable_user", JSON.stringify(userData))
-    localStorage.setItem("kodable_userType", detectedUserType)
-    localStorage.setItem("kodable_isLoggedIn", "true")
-
-    console.log("Login successful - userType:", detectedUserType, "userData:", userData)
-
-    return true
-  }
-
-  // Função de logout
-  const logout = () => {
-    setIsLoggedIn(false)
+  const logout = useCallback(() => {
+    localStorage.removeItem(SESSION_KEY)
+    setProgressOwner(null)
     setUser(null)
-    setUserType(null)
+  }, [])
 
-    // Remove do localStorage
-    localStorage.removeItem("kodable_user")
-    localStorage.removeItem("kodable_userType")
-    localStorage.removeItem("kodable_isLoggedIn")
-  }
+  const value = useMemo(() => ({ ready, user, login, register, logout }), [ready, user, login, register, logout])
 
-  return <AuthContext.Provider value={{ isLoggedIn, user, userType, login, logout }}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext)
+  if (!context) throw new Error("useAuth deve ser usado dentro de um AuthProvider")
+  return context
 }
